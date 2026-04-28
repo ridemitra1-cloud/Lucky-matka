@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HUDKO AGENT PRO - SECURE LOGIN</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+
+    <style>
+        :root { --bg: #0f172a; --card: #1e293b; --acc: #38bdf8; --win: #22c55e; --loss: #ef4444; --gold: #fbbf24; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; margin: 0; padding: 10px; font-size: 14px; }
+        #login_overlay { position: fixed; inset: 0; background: var(--bg); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: var(--card); border-radius: 10px; border-bottom: 3px solid var(--acc); }
+        .fin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .stat-box { background: var(--card); padding: 15px; border-radius: 10px; text-align: center; border: 1px solid #334155; }
+        .stat-box small { color: #94a3b8; font-size: 11px; text-transform: uppercase; }
+        .stat-box b { display: block; font-size: 18px; margin-top: 5px; }
+        .winner-box { background: linear-gradient(45deg, #1e293b, #020617); border: 2px solid var(--gold); border-radius: 12px; padding: 15px; margin-top: 15px; text-align: center; animation: borderBlink 2s infinite; }
+        @keyframes borderBlink { 0%, 100% { border-color: var(--gold); } 50% { border-color: #f59e0b; } }
+        .res-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+        .res-item { background: #020617; padding: 8px; border-radius: 5px; border: 1px solid #334155; }
+        .res-item span { display: block; font-size: 10px; color: var(--acc); }
+        .card { background: var(--card); border-radius: 12px; padding: 15px; margin-top: 15px; border: 1px solid #334155; }
+        .section-title { color: var(--acc); font-size: 12px; font-weight: bold; text-transform: uppercase; margin-bottom: 10px; display: block; }
+        input, select { width: 100%; padding: 14px; margin-top: 5px; border-radius: 8px; background: #020617; color: white; border: 1px solid #475569; font-size: 16px; box-sizing: border-box; }
+        .btn-submit { width: 100%; padding: 16px; background: var(--win); color: black; border: none; border-radius: 8px; font-weight: bold; font-size: 16px; cursor: pointer; margin-top: 15px; }
+        .logout-btn { background: var(--loss); color: white; padding: 5px 10px; border-radius: 5px; border: none; font-size: 10px; cursor: pointer; }
+        .lock-status { text-align: center; font-weight: bold; margin-bottom: 10px; padding: 5px; border-radius: 5px; font-size: 12px; color: var(--loss); }
+    </style>
+</head>
+<body>
+
+    <div id="login_overlay">
+        <div class="card" style="width: 100%; max-width: 350px;">
+            <center><b style="color: var(--gold); font-size: 20px;">HUDKO AGENT LOGIN</b></center>
+            <label style="display:block; margin-top:20px;">Enter Your Agent ID</label>
+            <input type="text" id="login_id_input" placeholder="Type ID here..." style="text-transform: uppercase;">
+            <button class="btn-submit" onclick="login()">LOGIN TO PANEL</button>
+        </div>
+    </div>
+
+    <div id="main_panel" style="display: none;">
+        <div class="header">
+            <div>
+                <div id="display_agent_name" style="color: var(--gold); font-weight: bold;">AGENT: -</div>
+                <button class="logout-btn" onclick="location.reload()">LOGOUT</button>
+            </div>
+            <div id="live_clock" style="font-family: monospace; font-size: 14px;">00:00:00</div>
+        </div>
+
+        <div id="market_lock_msg" class="lock-status"></div>
+
+        <div class="fin-grid">
+            <div class="stat-box" style="border-bottom: 3px solid var(--acc);">
+                <small>Total Collection</small>
+                <b id="my_total_coll" style="color: var(--acc);">₹0</b>
+            </div>
+            <div class="stat-box" style="border-bottom: 3px solid var(--gold);">
+                <small>My Commission</small>
+                <b id="my_comm_amt" style="color: var(--gold);">₹0</b>
+            </div>
+        </div>
+
+        <div class="winner-box">
+            <span class="section-title" style="color: var(--gold); margin-bottom: 5px;">🏆 LIVE WINNER ANNOUNCED</span>
+            <select id="res_mkt_view" onchange="updateWinnerDisplay()" style="padding: 5px; font-size: 12px; margin-bottom: 10px;"></select>
+            <b id="win_mkt_name" style="font-size: 14px; display: block;">RESULT</b>
+            <div class="res-grid">
+                <div class="res-item"><span>OPEN</span><b id="res_op">-</b></div>
+                <div class="res-item"><span>CLOSE</span><b id="res_cl">-</b></div>
+                <div class="res-item"><span>OPEN PN</span><b id="res_opn">-</b></div>
+                <div class="res-item"><span>CLOSE PN</span><b id="res_cpn">-</b></div>
+                <div class="res-item" style="grid-column: span 2; border-color: var(--gold);">
+                    <span>JODI RESULT</span><b id="res_jd" style="font-size: 18px; color: var(--gold);">-</b>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <span class="section-title">New Entry</span>
+            <select id="mkt_select"></select>
+            <select id="game_type" onchange="setLimit()">
+                <option value="OPEN">SINGLE OPEN</option>
+                <option value="CLOSE">SINGLE CLOSE</option>
+                <option value="JODI">JODI (2 DIGIT)</option>
+                <option value="OPEN_PN">OPEN PANNA</option>
+                <option value="CLOSE_PN">CLOSE PANNA</option>
+            </select>
+            <div style="display: flex; gap: 10px; margin-top: 5px;">
+                <input type="number" id="bet_num" placeholder="Num" oninput="limitCheck(this)">
+                <input type="number" id="bet_amt" placeholder="Amt ₹">
+            </div>
+            <button id="submit_btn" class="btn-submit" onclick="placeBet()">SUBMIT ENTRY</button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbVfz8ynzI6WwENNXk9syRXTfq2VdwbLg",
+            authDomain: "manipal-app-270b3.firebaseapp.com",
+            databaseURL: "https://manipal-app-270b3-default-rtdb.firebaseio.com",
+            projectId: "manipal-app-270b3",
+            storageBucket: "manipal-app-270b3.firebasestorage.app",
+            messagingSenderId: "563904839457",
+            appId: "1:563904839457:web:2f88db438d36f37750c860"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let markets = []; let agents = {}; let bets = []; let historyData = {}; let settings = {o: "10:00", c: "20:00"}; let activeAgent = "";
+
+        db.ref('markets').on('value', snap => { 
+            markets = snap.val() || []; 
+            document.getElementById('mkt_select').innerHTML = markets.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+            document.getElementById('res_mkt_view').innerHTML = markets.map(m => `<option value="${m.name}">${m.name}</option>`).join('');
+        });
+
+        db.ref('agents').on('value', snap => { 
+            agents = snap.val() || {}; 
+        });
+
+        db.ref('bets').on('value', snap => { bets = snap.val() || []; if(activeAgent) refreshAgentData(); });
+        db.ref('history').on('value', snap => { historyData = snap.val() || {}; updateWinnerDisplay(); });
+        db.ref('settings').on('value', snap => { settings = snap.val() || settings; checkLock(); });
+
+        function login() {
+            let inputID = document.getElementById('login_id_input').value.trim().toUpperCase();
+            
+            // ಡೇಟಾಬೇಸ್‌ನಲ್ಲಿ ಈ ಐಡಿ ಇದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸುವುದು
+            if(agents[inputID] !== undefined) {
+                activeAgent = inputID;
+                document.getElementById('login_overlay').style.display = "none";
+                document.getElementById('main_panel').style.display = "block";
+                document.getElementById('display_agent_name').innerText = "AGENT: " + activeAgent;
+                refreshAgentData();
+            } else {
+                alert("Invalid Agent ID! Please check and try again.");
+            }
+        }
+
+        function refreshAgentData() {
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            const myBets = bets.filter(b => b.agent === activeAgent && b.date === today);
+            
+            let total = myBets.reduce((sum, b) => sum + b.amt, 0);
+            let commAmt = (total * (agents[activeAgent] || 0)) / 100;
+
+            document.getElementById('my_total_coll').innerText = "₹" + total;
+            document.getElementById('my_comm_amt').innerText = "₹" + commAmt.toFixed(0);
+        }
+
+        function updateWinnerDisplay() {
+            const selMkt = document.getElementById('res_mkt_view').value;
+            const now = new Date();
+            const today = now.toISOString().split('T')[0]; 
+            const altToday = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+
+            let foundResult = null;
+            Object.values(historyData).forEach(res => {
+                if(res.mkt === selMkt && (res.date === today || res.date === altToday)) {
+                    foundResult = res;
+                }
+            });
+
+            const title = document.getElementById('win_mkt_name');
+            if(foundResult) {
+                title.innerText = selMkt + " RESULT READY ✅"; 
+                title.style.color = "var(--win)";
+                document.getElementById('res_op').innerText = foundResult.open || "-";
+                document.getElementById('res_cl').innerText = foundResult.close || "-";
+                document.getElementById('res_opn').innerText = foundResult.open_panna || "-";
+                document.getElementById('res_cpn').innerText = foundResult.close_panna || "-";
+                document.getElementById('res_jd').innerText = foundResult.jodi || "-";
+            } else {
+                title.innerText = selMkt + " (WAITING FOR RESULT...)"; 
+                title.style.color = "white";
+                ["res_op", "res_cl", "res_opn", "res_cpn", "res_jd"].forEach(id => document.getElementById(id).innerText = "-");
+            }
+        }
+
+        function checkLock() {
+            let now = new Date();
+            let cur = now.getHours().toString().padStart(2,'0') + ":" + now.getMinutes().toString().padStart(2,'0');
+            let b = document.getElementById('submit_btn');
+            let msg = document.getElementById('market_lock_msg');
+            if(cur >= settings.c) { 
+                b.disabled = true; b.style.background = "#475569"; b.innerText = "MARKET CLOSED"; 
+                msg.innerText = "🚫 MARKET CLOSED FOR THE DAY";
+            } else { 
+                b.disabled = false; b.style.background = "var(--win)"; b.innerText = "SUBMIT ENTRY"; 
+                msg.innerText = "";
+            }
+        }
+
+        function placeBet() {
+            const num = document.getElementById('bet_num').value;
+            const amt = parseFloat(document.getElementById('bet_amt').value);
+            if(!num || !amt) return alert("Fill Details");
+
+            const now = new Date();
+            const today = now.toISOString().split('T')[0];
+            const newBet = {
+                agent: activeAgent, 
+                mkt: document.getElementById('mkt_select').value,
+                typ: document.getElementById('game_type').value, 
+                num: num, amt: amt, date: today,
+                time: new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})
+            };
+
+            bets.push(newBet);
+            db.ref('bets').set(bets).then(() => {
+                document.getElementById('bet_num').value = "";
+                document.getElementById('bet_amt').value = "";
+                alert("Entry Saved!");
+            });
+        }
+
+        function setLimit() { 
+            const t = document.getElementById('game_type').value; 
+            const el = document.getElementById('bet_num'); 
+            el.value = ""; 
+            el.placeholder = (t === "JODI") ? "2 Digit" : (t.includes("PN") ? "3 Digit" : "1 Digit"); 
+        }
+
+        function limitCheck(el) { 
+            const t = document.getElementById('game_type').value; 
+            let max = (t === "JODI") ? 2 : (t.includes("PN") ? 3 : 1); 
+            if(el.value.length > max) el.value = el.value.slice(0, max); 
+        }
+
+        setInterval(() => { 
+            document.getElementById('live_clock').innerText = new Date().toLocaleTimeString('en-GB'); 
+            checkLock(); 
+            if(activeAgent) updateWinnerDisplay(); 
+        }, 1000);
+    </script>
+</body>
+</html>
